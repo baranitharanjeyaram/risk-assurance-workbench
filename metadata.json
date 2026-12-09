@@ -1,0 +1,6 @@
+{
+  "name": "Control Testing & Evidence Assurance Workbench",
+  "description": "Enterprise banking control testing workbench for Test of Design (ToD), Test of Effectiveness (ToE), 7-dimension evidence assurance, deficiency governance, and remediation verification.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

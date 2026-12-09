@@ -1,0 +1,661 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default Deny All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'baranitharan.riskanalytics@gmail.com'
+      );
+    }
+
+    function isValidReviewStatus(val) {
+      return val is string && val in ['Draft', 'Submitted for Review', 'Reviewed - Changes Requested', 'Approved'];
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      return isVerified()
+        && exists(/databases/$(database)/documents/workspaces/$(workspaceId))
+        && get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'department', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'department', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role is string && data.role in ['Control Testing Analyst', 'Assurance Reviewer', 'Risk & Governance Manager', 'Operational Risk Specialist']
+        && data.department is string && data.department.size() >= 1 && data.department.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['email', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'updatedAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspace(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'seededDemo', 'methodologyConfig', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'seededDemo', 'methodologyConfig', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.seededDemo is bool
+        && data.methodologyConfig is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidControl(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'riskId', 'name', 'riskCategory', 'riskStatement',
+          'controlObjective', 'controlDescription', 'controlOwner', 'controlOperator',
+          'frequency', 'nature', 'automation', 'isKeyControl', 'systemsInvolved',
+          'populationSource', 'testingPeriod', 'evidenceRequirements', 'isSyntheticDemo',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'riskId', 'name', 'riskCategory', 'riskStatement',
+          'controlObjective', 'controlDescription', 'controlOwner', 'controlOperator',
+          'frequency', 'nature', 'automation', 'isKeyControl', 'systemsInvolved',
+          'populationSource', 'testingPeriod', 'evidenceRequirements', 'isSyntheticDemo',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.riskId is string && data.riskId.size() >= 1 && data.riskId.size() <= 64
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 200
+        && data.riskCategory is string && data.riskCategory.size() >= 1 && data.riskCategory.size() <= 120
+        && data.riskStatement is string && data.riskStatement.size() <= 2000
+        && data.controlObjective is string && data.controlObjective.size() <= 2000
+        && data.controlDescription is string && data.controlDescription.size() >= 1 && data.controlDescription.size() <= 4000
+        && data.controlOwner is string && data.controlOwner.size() >= 1 && data.controlOwner.size() <= 160
+        && data.controlOperator is string && data.controlOperator.size() <= 160
+        && data.frequency is string && data.frequency.size() >= 1 && data.frequency.size() <= 60
+        && data.nature in ['Preventive', 'Detective']
+        && data.automation in ['Manual', 'Automated', 'IT-Dependent Manual']
+        && data.isKeyControl is bool
+        && data.systemsInvolved is list && data.systemsInvolved.size() <= 20
+        && (data.systemsInvolved.size() == 0 || data.systemsInvolved[0] is string)
+        && data.populationSource is string && data.populationSource.size() <= 500
+        && data.testingPeriod is string && data.testingPeriod.size() <= 120
+        && data.evidenceRequirements is string && data.evidenceRequirements.size() <= 2000
+        && data.isSyntheticDemo is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWalkthrough(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'controlId', 'walkthrough', 'designAssessment', 'reviewStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'controlId', 'walkthrough', 'designAssessment', 'reviewStatus', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.controlId)
+        && data.walkthrough is map
+        && data.designAssessment is map
+        && isValidReviewStatus(data.reviewStatus)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTestingPlan(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'controlId', 'population', 'testingPlan', 'reviewStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'controlId', 'population', 'testingPlan', 'reviewStatus', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.controlId)
+        && data.population is map
+        && data.testingPlan is map
+        && isValidReviewStatus(data.reviewStatus)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSample(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'controlId', 'testingPlanId', 'sampleRef', 'selectionBasis',
+          'transactionOrEventDate', 'itemDescription', 'result', 'testingRationale',
+          'deviationsObserved', 'testerComments', 'reviewStatus', 'testedBy', 'testedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'controlId', 'testingPlanId', 'sampleRef', 'selectionBasis',
+          'transactionOrEventDate', 'itemDescription', 'result', 'testingRationale',
+          'deviationsObserved', 'testerComments', 'reviewStatus', 'testedBy', 'testedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.controlId)
+        && data.testingPlanId is string && data.testingPlanId.size() >= 1 && data.testingPlanId.size() <= 128
+        && data.sampleRef is string && data.sampleRef.size() >= 1 && data.sampleRef.size() <= 80
+        && data.selectionBasis is string && data.selectionBasis.size() <= 500
+        && data.transactionOrEventDate is string && data.transactionOrEventDate.size() <= 40
+        && data.itemDescription is string && data.itemDescription.size() >= 1 && data.itemDescription.size() <= 1000
+        && data.result in ['Pass', 'Fail', 'Partial', 'Unable to conclude', 'Not applicable']
+        && data.testingRationale is string && data.testingRationale.size() <= 4000
+        && data.deviationsObserved is string && data.deviationsObserved.size() <= 2000
+        && data.testerComments is string && data.testerComments.size() <= 2000
+        && isValidReviewStatus(data.reviewStatus)
+        && data.testedBy is string && data.testedBy.size() <= 120
+        && data.testedAt is string && data.testedAt.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEvidence(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'controlId', 'sampleId', 'record', 'assessment', 'classification', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'controlId', 'sampleId', 'record', 'assessment', 'classification', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.controlId)
+        && isValidId(data.sampleId)
+        && data.record is map
+        && data.assessment is map
+        && data.classification in ['Sufficient', 'Sufficient with observations', 'Insufficient', 'Inconsistent', 'Missing', 'Requires further validation']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidException(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'controlId', 'title', 'description', 'expectedRequirement',
+          'actualObservedCondition', 'potentialCause', 'impactAssessment', 'riskSignificance',
+          'exceptionNature', 'rootCauseHypothesis', 'supportingEvidenceIds', 'reviewerComments',
+          'managementResponse', 'status', 'identifiedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'controlId', 'sampleId', 'title', 'description', 'expectedRequirement',
+          'actualObservedCondition', 'potentialCause', 'impactAssessment', 'riskSignificance',
+          'exceptionNature', 'rootCauseHypothesis', 'supportingEvidenceIds', 'reviewerComments',
+          'managementResponse', 'status', 'identifiedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.controlId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
+        && data.description is string && data.description.size() <= 4000
+        && data.expectedRequirement is string && data.expectedRequirement.size() <= 2000
+        && data.actualObservedCondition is string && data.actualObservedCondition.size() <= 4000
+        && data.potentialCause is string && data.potentialCause.size() <= 2000
+        && data.impactAssessment is string && data.impactAssessment.size() <= 2000
+        && data.riskSignificance in ['Critical', 'High', 'Medium', 'Low']
+        && data.exceptionNature in ['Isolated Testing Deviation', 'Systemic Control Weakness', 'Pending Root-Cause Analysis']
+        && data.rootCauseHypothesis is string && data.rootCauseHypothesis.size() <= 2000
+        && data.supportingEvidenceIds is list && data.supportingEvidenceIds.size() <= 20
+        && (data.supportingEvidenceIds.size() == 0 || data.supportingEvidenceIds[0] is string)
+        && data.reviewerComments is string && data.reviewerComments.size() <= 2000
+        && data.managementResponse is string && data.managementResponse.size() <= 2000
+        && data.status in ['Open', 'Under Assessment', 'Escalated to Deficiency', 'Closed']
+        && data.identifiedAt is string && data.identifiedAt.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDeficiency(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'controlId', 'linkedExceptionIds', 'title', 'severity',
+          'aggregationRationale', 'designOrOperating', 'status', 'identifiedDate',
+          'owner', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'controlId', 'linkedExceptionIds', 'title', 'severity',
+          'aggregationRationale', 'designOrOperating', 'status', 'identifiedDate',
+          'owner', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.controlId)
+        && data.linkedExceptionIds is list && data.linkedExceptionIds.size() <= 30
+        && (data.linkedExceptionIds.size() == 0 || data.linkedExceptionIds[0] is string)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
+        && data.severity in ['Control Deficiency', 'Significant Deficiency', 'Material Weakness']
+        && data.aggregationRationale is string && data.aggregationRationale.size() <= 4000
+        && data.designOrOperating in ['Design', 'Operating', 'Both']
+        && data.status in ['Open', 'Remediation Planned', 'Pending Retest', 'Closed']
+        && data.identifiedDate is string && data.identifiedDate.size() <= 40
+        && data.owner is string && data.owner.size() <= 160
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRemediation(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'controlId', 'agreedCorrectiveAction', 'actionOwner',
+          'createdDate', 'targetDate', 'rootCauseAddressed', 'supportingRemediationEvidence',
+          'evidenceValidated', 'implementationStatus', 'closureRecommendation', 'reviewStatus',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'controlId', 'deficiencyId', 'exceptionId', 'agreedCorrectiveAction',
+          'actionOwner', 'createdDate', 'targetDate', 'rootCauseAddressed',
+          'supportingRemediationEvidence', 'evidenceValidated', 'implementationStatus',
+          'closureRecommendation', 'reviewStatus', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.controlId)
+        && data.agreedCorrectiveAction is string && data.agreedCorrectiveAction.size() >= 1 && data.agreedCorrectiveAction.size() <= 4000
+        && data.actionOwner is string && data.actionOwner.size() <= 160
+        && data.createdDate is string && data.createdDate.size() <= 40
+        && data.targetDate is string && data.targetDate.size() <= 40
+        && data.rootCauseAddressed is string && data.rootCauseAddressed.size() <= 2000
+        && data.supportingRemediationEvidence is string && data.supportingRemediationEvidence.size() <= 4000
+        && data.evidenceValidated is bool
+        && data.implementationStatus in ['Not Started', 'In Progress', 'Implemented - Pending Retest', 'Retesting', 'Closed']
+        && data.closureRecommendation in ['Pending Action', 'Ready for Retest', 'Recommend Closure', 'Closure Blocked - Insufficient Evidence']
+        && isValidReviewStatus(data.reviewStatus)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRetest(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'remediationId', 'controlId', 'retestDate', 'retesterId',
+          'retestingProcedure', 'samplesRetestedCount', 'retestingResults',
+          'residualIssues', 'conclusionNotes', 'reviewStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'remediationId', 'controlId', 'retestDate', 'retesterId',
+          'retestingProcedure', 'samplesRetestedCount', 'retestingResults',
+          'residualIssues', 'conclusionNotes', 'reviewStatus', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.remediationId)
+        && isValidId(data.controlId)
+        && data.retestDate is string && data.retestDate.size() <= 40
+        && data.retesterId is string && data.retesterId.size() <= 128
+        && data.retestingProcedure is string && data.retestingProcedure.size() <= 4000
+        && data.samplesRetestedCount is int && data.samplesRetestedCount >= 0 && data.samplesRetestedCount <= 10000
+        && data.retestingResults in ['Passed', 'Failed', 'Partial', 'Inconclusive']
+        && data.residualIssues is string && data.residualIssues.size() <= 2000
+        && data.conclusionNotes is string && data.conclusionNotes.size() <= 4000
+        && isValidReviewStatus(data.reviewStatus)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'controlId', 'generatedAt', 'preparedBy',
+          'reviewerObservations', 'executiveSummary', 'signOffStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'controlId', 'generatedAt', 'preparedBy',
+          'reviewerObservations', 'executiveSummary', 'signOffStatus', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.controlId)
+        && data.generatedAt is string && data.generatedAt.size() <= 60
+        && data.preparedBy is string && data.preparedBy.size() <= 120
+        && data.reviewerObservations is string && data.reviewerObservations.size() <= 4000
+        && data.executiveSummary is string && data.executiveSummary.size() <= 4000
+        && isValidReviewStatus(data.signOffStatus)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHistory(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'entityType', 'entityId', 'controlId', 'action',
+          'actorName', 'actorRole', 'timestamp', 'details', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'entityType', 'entityId', 'controlId', 'action',
+          'actorName', 'actorRole', 'timestamp', 'details', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 60
+        && data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 128
+        && data.controlId is string && data.controlId.size() >= 1 && data.controlId.size() <= 128
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 240
+        && data.actorName is string && data.actorName.size() <= 120
+        && data.actorRole is string && data.actorRole.size() <= 120
+        && data.timestamp is string && data.timestamp.size() <= 60
+        && data.details is string && data.details.size() <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(userId) && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && (request.auth.uid == userId || isAdmin())
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'department', 'updatedAt']));
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(docId) && request.auth.uid == userId;
+        allow list: if false;
+        allow create, update: if isVerified() && isValidId(userId) && isValidId(docId)
+          && request.auth.uid == userId
+          && isValidUserPrivate(incoming())
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+    }
+
+    match /workspaces/{workspaceId} {
+      allow get: if isSignedIn() && isValidId(workspaceId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(workspaceId)
+        && isValidWorkspace(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(workspaceId)
+        && isValidWorkspace(incoming())
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'seededDemo', 'methodologyConfig', 'updatedAt']));
+      allow delete: if isAdmin() && isValidId(workspaceId);
+
+      match /controls/{controlId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(controlId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(workspaceId) && (resource.data.ownerId == request.auth.uid || isAdmin()) && isWorkspaceOwner(workspaceId);
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(controlId)
+          && isValidControl(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isWorkspaceOwner(workspaceId);
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(controlId)
+          && isValidControl(incoming())
+          && (existing().ownerId == request.auth.uid || isAdmin())
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isWorkspaceOwner(workspaceId)
+          && (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly([
+            'riskId', 'name', 'riskCategory', 'riskStatement', 'controlObjective',
+            'controlDescription', 'controlOwner', 'controlOperator', 'frequency',
+            'nature', 'automation', 'isKeyControl', 'systemsInvolved',
+            'populationSource', 'testingPeriod', 'evidenceRequirements', 'updatedAt'
+          ]));
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(controlId)
+          && (existing().ownerId == request.auth.uid || isAdmin())
+          && isWorkspaceOwner(workspaceId);
+      }
+
+      match /walkthroughs/{walkthroughId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(walkthroughId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(workspaceId) && (resource.data.ownerId == request.auth.uid || isAdmin()) && isWorkspaceOwner(workspaceId);
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(walkthroughId)
+          && isValidWalkthrough(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isWorkspaceOwner(workspaceId)
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/controls/$(incoming().controlId));
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(walkthroughId)
+          && isValidWalkthrough(incoming())
+          && (existing().ownerId == request.auth.uid || isAdmin())
+          && incoming().ownerId == existing().ownerId
+          && incoming().controlId == existing().controlId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isWorkspaceOwner(workspaceId)
+          && (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly(['walkthrough', 'designAssessment', 'reviewStatus', 'updatedAt']));
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(walkthroughId) && (existing().ownerId == request.auth.uid || isAdmin()) && isWorkspaceOwner(workspaceId);
+      }
+
+      match /testingPlans/{planId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(planId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(workspaceId) && (resource.data.ownerId == request.auth.uid || isAdmin()) && isWorkspaceOwner(workspaceId);
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(planId)
+          && isValidTestingPlan(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isWorkspaceOwner(workspaceId)
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/controls/$(incoming().controlId));
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(planId)
+          && isValidTestingPlan(incoming())
+          && (existing().ownerId == request.auth.uid || isAdmin())
+          && incoming().ownerId == existing().ownerId
+          && incoming().controlId == existing().controlId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isWorkspaceOwner(workspaceId)
+          && (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly(['population', 'testingPlan', 'reviewStatus', 'updatedAt']));
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(planId) && (existing().ownerId == request.auth.uid || isAdmin()) && isWorkspaceOwner(workspaceId);
+      }
+
+      match /samples/{sampleId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(sampleId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(workspaceId) && (resource.data.ownerId == request.auth.uid || isAdmin()) && isWorkspaceOwner(workspaceId);
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(sampleId)
+          && isValidSample(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isWorkspaceOwner(workspaceId)
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/controls/$(incoming().controlId));
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(sampleId)
+          && isValidSample(incoming())
+          && (existing().ownerId == request.auth.uid || isAdmin())
+          && incoming().ownerId == existing().ownerId
+          && incoming().controlId == existing().controlId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isWorkspaceOwner(workspaceId)
+          && (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly([
+            'sampleRef', 'selectionBasis', 'transactionOrEventDate', 'itemDescription',
+            'result', 'testingRationale', 'deviationsObserved', 'testerComments',
+            'reviewStatus', 'testedBy', 'testedAt', 'updatedAt'
+          ]));
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(sampleId) && (existing().ownerId == request.auth.uid || isAdmin()) && isWorkspaceOwner(workspaceId);
+      }
+
+      match /evidence/{evidenceId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(evidenceId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(workspaceId) && (resource.data.ownerId == request.auth.uid || isAdmin()) && isWorkspaceOwner(workspaceId);
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(evidenceId)
+          && isValidEvidence(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isWorkspaceOwner(workspaceId)
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/controls/$(incoming().controlId));
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(evidenceId)
+          && isValidEvidence(incoming())
+          && (existing().ownerId == request.auth.uid || isAdmin())
+          && incoming().ownerId == existing().ownerId
+          && incoming().controlId == existing().controlId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isWorkspaceOwner(workspaceId)
+          && (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly(['sampleId', 'record', 'assessment', 'classification', 'updatedAt']));
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(evidenceId) && (existing().ownerId == request.auth.uid || isAdmin()) && isWorkspaceOwner(workspaceId);
+      }
+
+      match /exceptions/{exceptionId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(exceptionId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(workspaceId) && (resource.data.ownerId == request.auth.uid || isAdmin()) && isWorkspaceOwner(workspaceId);
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(exceptionId)
+          && isValidException(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isWorkspaceOwner(workspaceId)
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/controls/$(incoming().controlId));
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(exceptionId)
+          && isValidException(incoming())
+          && (existing().ownerId == request.auth.uid || isAdmin())
+          && (existing().status != 'Closed' || isAdmin())
+          && incoming().ownerId == existing().ownerId
+          && incoming().controlId == existing().controlId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isWorkspaceOwner(workspaceId)
+          && (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly([
+            'sampleId', 'title', 'description', 'expectedRequirement', 'actualObservedCondition',
+            'potentialCause', 'impactAssessment', 'riskSignificance', 'exceptionNature',
+            'rootCauseHypothesis', 'supportingEvidenceIds', 'reviewerComments',
+            'managementResponse', 'status', 'updatedAt'
+          ]));
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(exceptionId) && (existing().ownerId == request.auth.uid || isAdmin()) && isWorkspaceOwner(workspaceId);
+      }
+
+      match /deficiencies/{deficiencyId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(deficiencyId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(workspaceId) && (resource.data.ownerId == request.auth.uid || isAdmin()) && isWorkspaceOwner(workspaceId);
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(deficiencyId)
+          && isValidDeficiency(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isWorkspaceOwner(workspaceId)
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/controls/$(incoming().controlId));
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(deficiencyId)
+          && isValidDeficiency(incoming())
+          && (existing().ownerId == request.auth.uid || isAdmin())
+          && (existing().status != 'Closed' || isAdmin())
+          && incoming().ownerId == existing().ownerId
+          && incoming().controlId == existing().controlId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isWorkspaceOwner(workspaceId)
+          && (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly([
+            'linkedExceptionIds', 'title', 'severity', 'aggregationRationale',
+            'designOrOperating', 'status', 'owner', 'updatedAt'
+          ]));
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(deficiencyId) && (existing().ownerId == request.auth.uid || isAdmin()) && isWorkspaceOwner(workspaceId);
+      }
+
+      match /remediations/{remediationId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(remediationId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(workspaceId) && (resource.data.ownerId == request.auth.uid || isAdmin()) && isWorkspaceOwner(workspaceId);
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(remediationId)
+          && isValidRemediation(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isWorkspaceOwner(workspaceId)
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/controls/$(incoming().controlId));
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(remediationId)
+          && isValidRemediation(incoming())
+          && (existing().ownerId == request.auth.uid || isAdmin())
+          && (existing().implementationStatus != 'Closed' || isAdmin())
+          && incoming().ownerId == existing().ownerId
+          && incoming().controlId == existing().controlId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isWorkspaceOwner(workspaceId)
+          && (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly([
+            'deficiencyId', 'exceptionId', 'agreedCorrectiveAction', 'actionOwner',
+            'targetDate', 'rootCauseAddressed', 'supportingRemediationEvidence',
+            'evidenceValidated', 'implementationStatus', 'closureRecommendation',
+            'reviewStatus', 'updatedAt'
+          ]));
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(remediationId) && (existing().ownerId == request.auth.uid || isAdmin()) && isWorkspaceOwner(workspaceId);
+      }
+
+      match /retests/{retestId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(retestId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(workspaceId) && (resource.data.ownerId == request.auth.uid || isAdmin()) && isWorkspaceOwner(workspaceId);
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(retestId)
+          && isValidRetest(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isWorkspaceOwner(workspaceId)
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/controls/$(incoming().controlId));
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(retestId)
+          && isValidRetest(incoming())
+          && (existing().ownerId == request.auth.uid || isAdmin())
+          && incoming().ownerId == existing().ownerId
+          && incoming().controlId == existing().controlId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isWorkspaceOwner(workspaceId)
+          && (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly([
+            'retestDate', 'retesterId', 'retestingProcedure', 'samplesRetestedCount',
+            'retestingResults', 'residualIssues', 'conclusionNotes', 'reviewStatus', 'updatedAt'
+          ]));
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(retestId) && (existing().ownerId == request.auth.uid || isAdmin()) && isWorkspaceOwner(workspaceId);
+      }
+
+      match /reports/{reportId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(reportId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(workspaceId) && (resource.data.ownerId == request.auth.uid || isAdmin()) && isWorkspaceOwner(workspaceId);
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(reportId)
+          && isValidReport(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isWorkspaceOwner(workspaceId)
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/controls/$(incoming().controlId));
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(reportId)
+          && isValidReport(incoming())
+          && (existing().ownerId == request.auth.uid || isAdmin())
+          && (existing().signOffStatus != 'Approved' || isAdmin())
+          && incoming().ownerId == existing().ownerId
+          && incoming().controlId == existing().controlId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isWorkspaceOwner(workspaceId)
+          && (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly([
+            'reviewerObservations', 'executiveSummary', 'signOffStatus', 'updatedAt'
+          ]));
+        allow delete: if isAdmin() && isValidId(workspaceId) && isValidId(reportId);
+      }
+
+      match /history/{historyId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(historyId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(workspaceId) && (resource.data.ownerId == request.auth.uid || isAdmin()) && isWorkspaceOwner(workspaceId);
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(historyId)
+          && isValidHistory(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && isWorkspaceOwner(workspaceId);
+        allow update, delete: if false;
+      }
+    }
+  }
+}

@@ -1,0 +1,303 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public-safe assurance practitioner profile without PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": {
+          "type": "string",
+          "enum": [
+            "Control Testing Analyst",
+            "Assurance Reviewer",
+            "Risk & Governance Manager",
+            "Operational Risk Specialist"
+          ]
+        },
+        "department": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "department", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document for authenticated user email.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "updatedAt"]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Assurance workbench root container owned by an authenticated practitioner.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "seededDemo": { "type": "boolean" },
+        "methodologyConfig": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "seededDemo", "methodologyConfig", "createdAt", "updatedAt"]
+    },
+    "ControlRecord": {
+      "title": "ControlRecord",
+      "description": "Banking control inventory entry linked to an inherent risk statement.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "riskId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "riskCategory": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "riskStatement": { "type": "string", "maxLength": 2000 },
+        "controlObjective": { "type": "string", "maxLength": 2000 },
+        "controlDescription": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "controlOwner": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "controlOperator": { "type": "string", "maxLength": 160 },
+        "frequency": { "type": "string", "maxLength": 60 },
+        "nature": { "type": "string", "enum": ["Preventive", "Detective"] },
+        "automation": { "type": "string", "enum": ["Manual", "Automated", "IT-Dependent Manual"] },
+        "isKeyControl": { "type": "boolean" },
+        "systemsInvolved": { "type": "array" },
+        "populationSource": { "type": "string", "maxLength": 500 },
+        "testingPeriod": { "type": "string", "maxLength": 120 },
+        "evidenceRequirements": { "type": "string", "maxLength": 2000 },
+        "isSyntheticDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "ownerId", "riskId", "name", "riskCategory", "controlDescription",
+        "controlOwner", "frequency", "nature", "automation", "isKeyControl",
+        "systemsInvolved", "isSyntheticDemo", "createdAt", "updatedAt"
+      ]
+    },
+    "WalkthroughAndDesign": {
+      "title": "WalkthroughAndDesign",
+      "description": "Structured walkthrough and 8-attribute Test of Design (ToD) assessment for a control.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "controlId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "walkthrough": { "type": "object" },
+        "designAssessment": { "type": "object" },
+        "reviewStatus": { "type": "string", "enum": ["Draft", "Submitted for Review", "Reviewed - Changes Requested", "Approved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "controlId", "walkthrough", "designAssessment", "reviewStatus", "createdAt", "updatedAt"]
+    },
+    "TestingPlanAndPopulation": {
+      "title": "TestingPlanAndPopulation",
+      "description": "Test of Effectiveness (ToE) plan and Population IPE completeness record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "controlId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "population": { "type": "object" },
+        "testingPlan": { "type": "object" },
+        "reviewStatus": { "type": "string", "enum": ["Draft", "Submitted for Review", "Reviewed - Changes Requested", "Approved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "controlId", "population", "testingPlan", "reviewStatus", "createdAt", "updatedAt"]
+    },
+    "SampleRecord": {
+      "title": "SampleRecord",
+      "description": "Individual tested sample item with rationale and result.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "controlId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "testingPlanId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "sampleRef": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "result": { "type": "string", "enum": ["Pass", "Fail", "Partial", "Unable to conclude", "Not applicable"] },
+        "testingRationale": { "type": "string", "maxLength": 4000 },
+        "reviewStatus": { "type": "string", "enum": ["Draft", "Submitted for Review", "Reviewed - Changes Requested", "Approved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "controlId", "testingPlanId", "sampleRef", "result", "testingRationale", "reviewStatus", "createdAt", "updatedAt"]
+    },
+    "EvidenceBundle": {
+      "title": "EvidenceBundle",
+      "description": "Supporting evidence artefact and its 7-dimension evaluation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "controlId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sampleId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "record": { "type": "object" },
+        "assessment": { "type": "object" },
+        "classification": { "type": "string", "enum": ["Sufficient", "Sufficient with observations", "Insufficient", "Inconsistent", "Missing", "Requires further validation"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "controlId", "sampleId", "record", "assessment", "classification", "createdAt", "updatedAt"]
+    },
+    "ExceptionRecord": {
+      "title": "ExceptionRecord",
+      "description": "Testing deviation or control exception record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "controlId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "riskSignificance": { "type": "string", "enum": ["Critical", "High", "Medium", "Low"] },
+        "exceptionNature": { "type": "string", "enum": ["Isolated Testing Deviation", "Systemic Control Weakness", "Pending Root-Cause Analysis"] },
+        "status": { "type": "string", "enum": ["Open", "Under Assessment", "Escalated to Deficiency", "Closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "controlId", "title", "riskSignificance", "exceptionNature", "status", "createdAt", "updatedAt"]
+    },
+    "DeficiencyRecord": {
+      "title": "DeficiencyRecord",
+      "description": "Formal control deficiency aggregated from design gaps or systemic exceptions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "controlId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "severity": { "type": "string", "enum": ["Control Deficiency", "Significant Deficiency", "Material Weakness"] },
+        "status": { "type": "string", "enum": ["Open", "Remediation Planned", "Pending Retest", "Closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "controlId", "title", "severity", "status", "createdAt", "updatedAt"]
+    },
+    "RemediationRecord": {
+      "title": "RemediationRecord",
+      "description": "Corrective action plan, supporting remediation evidence validation, and closure recommendation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "controlId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "agreedCorrectiveAction": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "implementationStatus": { "type": "string", "enum": ["Not Started", "In Progress", "Implemented - Pending Retest", "Retesting", "Closed"] },
+        "evidenceValidated": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "controlId", "agreedCorrectiveAction", "implementationStatus", "evidenceValidated", "createdAt", "updatedAt"]
+    },
+    "RetestRecord": {
+      "title": "RetestRecord",
+      "description": "Independent retesting record verifying remediation effectiveness.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "controlId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "remediationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "retestingResults": { "type": "string", "enum": ["Passed", "Failed", "Partial", "Inconclusive"] },
+        "reviewStatus": { "type": "string", "enum": ["Draft", "Submitted for Review", "Reviewed - Changes Requested", "Approved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "controlId", "remediationId", "retestingResults", "reviewStatus", "createdAt", "updatedAt"]
+    },
+    "AssuranceReportRecord": {
+      "title": "AssuranceReportRecord",
+      "description": "Signed or draft formal assurance report record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "controlId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "signOffStatus": { "type": "string", "enum": ["Draft", "Submitted for Review", "Reviewed - Changes Requested", "Approved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "controlId", "signOffStatus", "createdAt", "updatedAt"]
+    },
+    "ReviewHistoryRecord": {
+      "title": "ReviewHistoryRecord",
+      "description": "Append-only audit trail of testing, evidence, and approval events.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "controlId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "entityType": { "type": "string", "maxLength": 60 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "controlId", "entityType", "entityId", "action", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public-safe practitioner role profiles."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII document storing verified user email."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Assurance workbench workspace header and methodology config."
+    },
+    "/workspaces/{workspaceId}/controls/{controlId}": {
+      "schema": { "$ref": "#/entities/ControlRecord" },
+      "description": "Control inventory records scoped to a workspace."
+    },
+    "/workspaces/{workspaceId}/walkthroughs/{walkthroughId}": {
+      "schema": { "$ref": "#/entities/WalkthroughAndDesign" },
+      "description": "Walkthrough and Test of Design assessments scoped to a workspace."
+    },
+    "/workspaces/{workspaceId}/testingPlans/{planId}": {
+      "schema": { "$ref": "#/entities/TestingPlanAndPopulation" },
+      "description": "Testing plans and Population IPE records scoped to a workspace."
+    },
+    "/workspaces/{workspaceId}/samples/{sampleId}": {
+      "schema": { "$ref": "#/entities/SampleRecord" },
+      "description": "Sample-level operating effectiveness records."
+    },
+    "/workspaces/{workspaceId}/evidence/{evidenceId}": {
+      "schema": { "$ref": "#/entities/EvidenceBundle" },
+      "description": "Evidence artefacts and 7-dimension evaluations."
+    },
+    "/workspaces/{workspaceId}/exceptions/{exceptionId}": {
+      "schema": { "$ref": "#/entities/ExceptionRecord" },
+      "description": "Exception register records."
+    },
+    "/workspaces/{workspaceId}/deficiencies/{deficiencyId}": {
+      "schema": { "$ref": "#/entities/DeficiencyRecord" },
+      "description": "Formal control deficiency records."
+    },
+    "/workspaces/{workspaceId}/remediations/{remediationId}": {
+      "schema": { "$ref": "#/entities/RemediationRecord" },
+      "description": "Corrective action plans and closure gating records."
+    },
+    "/workspaces/{workspaceId}/retests/{retestId}": {
+      "schema": { "$ref": "#/entities/RetestRecord" },
+      "description": "Independent remediation retest records."
+    },
+    "/workspaces/{workspaceId}/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/AssuranceReportRecord" },
+      "description": "Assurance reports with reviewer observations and sign-off status."
+    },
+    "/workspaces/{workspaceId}/history/{historyId}": {
+      "schema": { "$ref": "#/entities/ReviewHistoryRecord" },
+      "description": "Append-only review accountability audit trail."
+    }
+  }
+}
